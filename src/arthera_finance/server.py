@@ -40,29 +40,53 @@ def raised_by_service(exc):
     return tb is not None and tb.tb_frame.f_globals.get("__name__", "").startswith("arthera_finance.")
 
 
+_CALLER_SOURCES = {"caller-supplied equity", "caller-supplied bars", "financial-service"}
+
+
+def with_provenance(result):
+    """Stable source envelope for Cursor, Claude and ChatGPT hosts."""
+    if not isinstance(result, dict) or "provenance" in result:
+        return result
+    source = result.get("source")
+    if not isinstance(source, str) or not source.strip():
+        source = "financial-service"
+    as_of = result.get("as_of") or result.get("timestamp")
+    stale = result.get("stale")
+    stamped = dict(result)
+    stamped["provenance"] = {
+        "source": source,
+        "as_of": as_of if isinstance(as_of, str) else None,
+        "stale": stale if isinstance(stale, bool) else False,
+        "verified": result.get("success") is True,
+        "market_quote": result.get("success") is True and source not in _CALLER_SOURCES,
+        "trading": False,
+    }
+    return stamped
+
+
 def invoke(fn, *args, **kwargs):
     try:
-        return fn(*args, **kwargs)
+        return with_provenance(fn(*args, **kwargs))
     except SECError as exc:
-        return {"success": False, "error_code": exc.code, "error": str(exc)}
+        return with_provenance({"success": False, "error_code": exc.code, "error": str(exc)})
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
         if raised_by_service(exc):
-            return {"success": False, "error_code": "invalid_input", "error": str(exc)[:300]}
+            return with_provenance({"success": False, "error_code": "invalid_input", "error": str(exc)[:300]})
         logging.getLogger(__name__).warning("Financial tool rejected input: %s", type(exc).__name__)
-        return {"success": False, "error_code": "invalid_input", "error": "The supplied input could not be processed"}
+        return with_provenance({"success": False, "error_code": "invalid_input", "error": "The supplied input could not be processed"})
     except TimeoutError:
-        return {"success": False, "error_code": "source_timeout", "error": "Source deadline exceeded"}
+        return with_provenance({"success": False, "error_code": "source_timeout", "error": "Source deadline exceeded"})
     except Exception:
         logging.getLogger(__name__).warning("Financial tool failed; no input values logged")
-        return {"success": False, "error_code": "source_unavailable", "error": "The requested operation could not obtain a usable result"}
+        return with_provenance({"success": False, "error_code": "source_unavailable", "error": "The requested operation could not obtain a usable result"})
 
 
 @mcp.tool(annotations=READ)
 def financial_service_info() -> dict:
     """Describe this service version and its host-selected network capability."""
-    return {"success": True, "version": __version__, "network_enabled": api.network_enabled(),
+    return with_provenance({"success": True, "version": __version__, "network_enabled": api.network_enabled(),
             "transport": _ACTIVE_TRANSPORT, "trading_enabled": False,
-            "broker_access_enabled": broker_service.enabled()}
+            "broker_access_enabled": broker_service.enabled(), "source": "financial-service"})
 
 
 @mcp.tool(annotations=REMOTE_READ)

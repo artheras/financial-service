@@ -67,6 +67,12 @@ structured report and `--connection ID` to check one configured connection.
 | financial_peer_comparison | Host-enabled trailing and forward PE, P/B, ROE, dividend yield and market cap against 1..7 caller-named peers, with distance from the peer median |
 | financial_datasource_status | Which sources have keys and packages on this host; no network request |
 
+Every tool result includes `provenance` with `source`, `as_of`, `stale`,
+`verified`, `market_quote` and `trading`. `market_quote` is false when the
+numbers come from caller-supplied inputs. `trading` is always false on this
+server. `verified` means the tool returned that payload; it does not mean
+caller-supplied inputs were checked against a market.
+
 Missing metrics remain unknown. A successful calculation does not independently
 verify caller-supplied data. Backtests return only the last 100 equity/trade entries,
 the source input hash, and their metrics. Use adjusted prices consistently when
