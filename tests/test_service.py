@@ -141,3 +141,16 @@ def test_streamable_http_bearer_auth_and_non_loopback_guard():
     assert asyncio.run(_call(None)) == 401
     assert asyncio.run(_call("Bearer wrong")) == 401
     assert asyncio.run(_call("Bearer fin-secret")) == 200
+
+
+def test_tool_result_carries_provenance_and_is_not_a_market_quote():
+    from arthera_finance.server import financial_risk_metrics
+
+    result = financial_risk_metrics([100, 101, 99, 103])
+    provenance = result["provenance"]
+    assert result["success"] is True
+    assert provenance["source"] == "caller-supplied equity"
+    assert provenance["market_quote"] is False
+    assert provenance["verified"] is True
+    assert provenance["trading"] is False
+    assert provenance["stale"] is False
