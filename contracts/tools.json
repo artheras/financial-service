@@ -571,7 +571,7 @@
     },
     {
       "name": "financial_ohlcv_quality_audit",
-      "description": "Audit OHLCV bars (each with close and optional date, open, high, low, volume) for price/volume integrity violations, rolling return Z-score outliers, calendar gaps, and a 0..100 quality score. No network.",
+      "description": "Audit daily OHLCV bars for price/volume or chronology issues, rolling return outliers, and data coverage. Optionally pass an ascending YYYY-MM-DD exchange session list for exact completeness checks. No network.",
       "inputSchema": {
         "properties": {
           "bars": {
@@ -591,6 +591,21 @@
             "default": 20,
             "title": "Window",
             "type": "integer"
+          },
+          "expected_sessions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Sessions"
           }
         },
         "required": [

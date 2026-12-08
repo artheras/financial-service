@@ -457,8 +457,8 @@ def portfolio_backtest(prices, weights=None, benchmark_closes=None, rebalance="m
     }
 
 
-def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20):
-    """Audit OHLCV bar integrity (H>=L, H>=O/C, L<=O/C, V>=0), rolling return Z-score outliers, and calendar gaps."""
+def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20, expected_sessions=None):
+    """Audit daily OHLCV bars; optionally check coverage against expected trading sessions."""
     from datetime import date as _date
 
     def _num(val, name):
@@ -477,13 +477,55 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20):
     issues = []
     closes = []
     dates = []
+    parsed_dates = []
+    seen_dates = set()
+    previous_date = None
     eps = 1e-6
+
+    def parse_date(raw):
+        if not isinstance(raw, str) or len(raw) != 10:
+            return None
+        try:
+            parsed = _date.fromisoformat(raw)
+        except ValueError:
+            return None
+        return parsed if parsed.isoformat() == raw else None
+
+    session_dates = None
+    if expected_sessions is not None:
+        if not isinstance(expected_sessions, list) or not 1 <= len(expected_sessions) <= 5000:
+            raise ValueError("expected_sessions must contain 1..5000 dates")
+        session_dates = [parse_date(raw) for raw in expected_sessions]
+        if any(day is None for day in session_dates):
+            raise ValueError("expected_sessions must use valid YYYY-MM-DD dates")
+        if any(left >= right for left, right in zip(session_dates, session_dates[1:])):
+            raise ValueError("expected_sessions must be strictly increasing with no duplicate dates")
+
 
     for idx, raw in enumerate(bars):
         if not isinstance(raw, dict):
             raise ValueError(f"bars[{idx}] must be an object")
         label = str(raw.get("date") or idx)
-        dates.append(raw.get("date"))
+        date_value = raw.get("date")
+        dates.append(date_value)
+        day = parse_date(date_value)
+        parsed_dates.append(day)
+        if day is None:
+            if date_value is not None or session_dates is not None:
+                issues.append({
+                    "index": str(idx), "column": "date",
+                    "type": "missing_date" if date_value is None else "invalid_date",
+                    "detail": "Expected a valid YYYY-MM-DD daily bar date",
+                })
+        else:
+            if day in seen_dates:
+                issues.append({"index": label, "column": "date", "type": "duplicate_date",
+                               "detail": "Date was already seen in the input"})
+            if previous_date is not None and day < previous_date:
+                issues.append({"index": label, "column": "date", "type": "out_of_order_date",
+                               "detail": "Date is earlier than the previous dated bar"})
+            seen_dates.add(day)
+            previous_date = day
         o = _num(raw.get("open"), f"bars[{idx}].open") if raw.get("open") is not None else None
         h = _num(raw.get("high"), f"bars[{idx}].high") if raw.get("high") is not None else None
         l = _num(raw.get("low"), f"bars[{idx}].low") if raw.get("low") is not None else None
@@ -491,26 +533,38 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20):
         v = _num(raw.get("volume"), f"bars[{idx}].volume") if raw.get("volume") is not None else None
         closes.append(c)
 
-        if h is not None and l is not None and h > 0 and l > 0:
-            if h < l - eps:
-                issues.append({"index": label, "column": "high/low", "type": "invalid_ohlcv", "detail": f"high({h}) < low({l})"})
-            if o is not None and o > 0 and h < o - eps:
-                issues.append({"index": label, "column": "high", "type": "invalid_ohlcv", "detail": f"high({h}) < open({o})"})
-            if c > 0 and h < c - eps:
-                issues.append({"index": label, "column": "high", "type": "invalid_ohlcv", "detail": f"high({h}) < close({c})"})
-            if o is not None and o > 0 and l > o + eps:
-                issues.append({"index": label, "column": "low", "type": "invalid_ohlcv", "detail": f"low({l}) > open({o})"})
-            if c > 0 and l > c + eps:
-                issues.append({"index": label, "column": "low", "type": "invalid_ohlcv", "detail": f"low({l}) > close({c})"})
+        for column, value in (("open", o), ("high", h), ("low", l), ("close", c)):
+            if value is not None and value <= 0:
+                issues.append({"index": label, "column": column, "type": "nonpositive_price",
+                               "detail": "Nonpositive price is incompatible with this percentage-return audit"})
+        if h is not None and l is not None and h > 0 and l > 0 and h < l - eps:
+            issues.append({"index": label, "column": "high/low", "type": "invalid_ohlcv", "detail": f"high({h}) < low({l})"})
+        for column, price in (("open", o), ("close", c)):
+            if price is None or price <= 0:
+                continue
+            if h is not None and h > 0 and h < price - eps:
+                issues.append({"index": label, "column": "high", "type": "invalid_ohlcv", "detail": f"high({h}) < {column}({price})"})
+            if l is not None and l > 0 and l > price + eps:
+                issues.append({"index": label, "column": "low", "type": "invalid_ohlcv", "detail": f"low({l}) > {column}({price})"})
         if v is not None and v < 0:
             issues.append({"index": label, "column": "volume", "type": "negative_volume", "detail": f"volume({v}) < 0"})
 
     outliers = []
-    rets = [b / a - 1.0 if a > 0 else 0.0 for a, b in zip(closes, closes[1:])]
+    session_order = {day: idx for idx, day in enumerate(session_dates or [])}
+    rets = []
+    for idx, (a, b) in enumerate(zip(closes, closes[1:])):
+        prev_day, day = parsed_dates[idx : idx + 2]
+        adjacent = True
+        if session_dates is not None:
+            prev_idx, curr_idx = session_order.get(prev_day), session_order.get(day)
+            adjacent = prev_idx is not None and curr_idx == prev_idx + 1
+        elif prev_day is not None and day is not None:
+            adjacent = prev_day < day
+        rets.append(b / a - 1.0 if a > 0 and b > 0 and adjacent else None)
     for i in range(len(rets)):
         start = max(0, i + 1 - window)
         win = rets[start : i + 1]
-        if len(win) >= 5:
+        if len(win) >= 5 and all(r is not None and math.isfinite(r) for r in win):
             mu = _mean(win)
             sd = _stdev(win)
             if sd > 1e-10:
@@ -523,33 +577,42 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20):
                     })
 
     gaps = []
-    parsed_dates = []
-    for d in dates:
-        if isinstance(d, str) and len(d) >= 10:
-            try:
-                parsed_dates.append(_date.fromisoformat(d[:10]))
-            except ValueError:
-                parsed_dates.append(None)
-        else:
-            parsed_dates.append(None)
-
-    for i in range(1, len(parsed_dates)):
-        prev_d, curr_d = parsed_dates[i - 1], parsed_dates[i]
-        if prev_d and curr_d:
+    gap_penalty = 0
+    real_gap_days = 0
+    if session_dates is None:
+        calendar = {"mode": "heuristic" if seen_dates else "undated"}
+        for prev_d, curr_d in zip(parsed_dates, parsed_dates[1:]):
+            if not prev_d or not curr_d:
+                continue
             delta = (curr_d - prev_d).days
             if delta <= 1 or (prev_d.weekday() == 4 and delta == 3):
                 continue
             kind = "holiday" if delta <= 5 else ("suspension" if delta <= 10 else "data_gap")
-            gaps.append({
-                "start": prev_d.isoformat(),
-                "end": curr_d.isoformat(),
-                "days": delta - 1,
-                "kind": kind,
-            })
+            gaps.append({"start": prev_d.isoformat(), "end": curr_d.isoformat(), "days": delta - 1, "kind": kind})
+        real_gap_days = sum(g["days"] for g in gaps if g["kind"] == "data_gap")
+        gap_penalty = real_gap_days * 5.0
+        calendar_limit = (
+            "Gap labels without an exchange calendar are heuristics, not evidence of holidays, "
+            "suspensions or missing trading sessions."
+        )
+    else:
+        expected = set(session_dates)
+        missing = sorted(expected - seen_dates)
+        unexpected = sorted(seen_dates - expected)
+        calendar = {
+            "mode": "caller-supplied",
+            "expected_session_count": len(expected),
+            "matched_session_count": len(expected & seen_dates),
+            "missing_session_count": len(missing),
+            "missing_sessions": [day.isoformat() for day in missing[:50]],
+            "unexpected_session_count": len(unexpected),
+            "unexpected_sessions": [day.isoformat() for day in unexpected[:50]],
+        }
+        gap_penalty = len(missing) * 5.0 + len(unexpected) * 2.0
+        calendar_limit = "Coverage is relative to the caller-supplied calendar and is not independently verified."
 
-    real_gap_days = sum(g["days"] for g in gaps if g["kind"] == "data_gap")
-    n = max(len(bars), 1)
-    penalty = (len(issues) * 2.0 + len(outliers) * 0.5 + real_gap_days * 5.0) / n * 10.0
+    n = max(len(bars), len(session_dates or []))
+    penalty = (len(issues) * 2.0 + len(outliers) * 0.5 + gap_penalty) / n * 10.0
     quality_score = round(max(0.0, min(100.0, 100.0 - penalty)), 1)
 
     return {
@@ -562,9 +625,12 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20):
         "outliers": outliers[:50],
         "gaps": gaps[:50],
         "real_gap_days": real_gap_days,
+        "calendar": calendar,
         "source": "caller-supplied bars",
         "limitations": [
-            "Calendar gap heuristic treats 2..4 missing days as holiday clusters and >10 calendar days as data gaps.",
+            calendar_limit,
+            "Return windows skip invalid or nonadjacent observations when an explicit session list is supplied.",
+            "The quality score is a screening heuristic, not a certification of data.",
         ],
     }
 

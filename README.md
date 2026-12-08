@@ -48,6 +48,7 @@ structured report and `--connection ID` to check one configured connection.
 | financial_us_macro | Host-enabled US snapshot from FRED: GDP growth, CPI and core CPI YoY, fed funds, unemployment, 2y/10y yields and curve shape, M2, PPI |
 | financial_cn_macro | Host-enabled China snapshot via akshare (`[cn]` extra): CPI, PPI, PMI, GDP growth, LPR, money supply |
 | financial_central_bank_rates | Host-enabled Fed, ECB, UK SONIA, Japan call rate and PBOC LPR, each dated and flagged stale after 180 days |
+| financial_ohlcv_quality_audit | Offline integrity and session-coverage check for daily OHLCV. Pass an explicit calendar to distinguish missing trading sessions from exchange closures. |
 | financial_technical_factors | Momentum, moving averages, volatility, RSI(14), MACD, Bollinger, volume ratio and beta for supplied closes; no network |
 | financial_optimize_weights | max_sharpe (long-only search), min_var (analytic) or equal weights for 2..20 date-aligned close series; no network |
 | financial_quality_scores | Piotroski F-score and Altman Z'' from supplied current and prior statement fields; missing inputs stay null; no network |
@@ -79,6 +80,33 @@ verify caller-supplied data or establish its filing date. Backtests return only 
 the source input hash, and their metrics. Use adjusted prices consistently when
 appropriate; unadjusted history is explicitly labelled and is not total-return data.
 There are no file-reading, broker execution, publishing or paid model tools.
+
+### Audit daily bar coverage before running a backtest
+
+Call `financial_ohlcv_quality_audit` over MCP with daily bars and a pinned
+exchange calendar covering your **entire requested date range**, including
+sessions before the first or after the last observed bar. Both dates and
+`expected_sessions` use `YYYY-MM-DD` with the exchange's session labels.
+
+```json
+{
+  "bars": [
+    {"date": "2025-07-03", "close": 100},
+    {"date": "2025-07-08", "close": 102}
+  ],
+  "expected_sessions": ["2025-07-03", "2025-07-07", "2025-07-08"]
+}
+```
+
+This synthetic example reports two matched sessions and July 7 missing. July 4
+and the weekend are not expected sessions. The response also reports unexpected
+dates, duplicate or out-of-order bars, nonpositive prices, and invalid OHLC
+ranges without modifying inputs. In explicit-calendar mode, read the
+`calendar` fields (date lists capped at 50, counts are full); legacy `gaps` and
+`real_gap_days` cover only the heuristic calendar-day mode. Without a session
+list, gap categories are guesses, not confirmed market closures. The tool checks
+consistency with the supplied schedule; it does not authenticate it or certify
+data quality. Check counts and issues directly rather than relying on the score.
 
 ## Connect clients
 
