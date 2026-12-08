@@ -31,7 +31,7 @@ structured report and `--connection ID` to check one configured connection.
 | Tool | Input and behavior |
 |---|---|
 | financial_service_info | Version, host-selected network state, no trading capability |
-| financial_analyze_statements | Supplied statements; or ticker-based Yahoo/SEC reads when enabled; success/data/source_attempts output |
+| financial_analyze_statements | Supplied statements; or ticker-based Yahoo/SEC reads when enabled. A historical ticker cutoff requires an SEC filing on or before that date; Yahoo period-end labels are not proof of filing availability. |
 | financial_parse_sec_facts | Supplied companyfacts; one aligned annual filing, explicit provenance and stale-period labels |
 | financial_risk_metrics | Ordered positive equity values; sample Sharpe, drawdown, total return and annual-frequency assumption |
 | financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; simulation only |
@@ -67,14 +67,15 @@ structured report and `--connection ID` to check one configured connection.
 | financial_peer_comparison | Host-enabled trailing and forward PE, P/B, ROE, dividend yield and market cap against 1..7 caller-named peers, with distance from the peer median |
 | financial_datasource_status | Which sources have keys and packages on this host; no network request |
 
-Every tool result includes `provenance` with `source`, `as_of`, `stale`,
-`verified`, `market_quote` and `trading`. `market_quote` is false when the
-numbers come from caller-supplied inputs. `trading` is always false on this
+Tool results carry a `provenance` envelope with `source`, `as_of`, `stale`,
+`verified`, `market_quote` and `trading` (the SEC facts parser instead returns
+per-fact filing provenance). `market_quote` is true only on a successful
+`financial_quote` call; data such as historical bars, filings and fundamentals are not quotes. `trading` is always false on this
 server. `verified` means the tool returned that payload; it does not mean
 caller-supplied inputs were checked against a market.
 
 Missing metrics remain unknown. A successful calculation does not independently
-verify caller-supplied data. Backtests return only the last 100 equity/trade entries,
+verify caller-supplied data or establish its filing date. Backtests return only the last 100 equity/trade entries,
 the source input hash, and their metrics. Use adjusted prices consistently when
 appropriate; unadjusted history is explicitly labelled and is not total-return data.
 There are no file-reading, broker execution, publishing or paid model tools.

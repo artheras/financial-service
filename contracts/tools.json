@@ -18,7 +18,7 @@
     },
     {
       "name": "financial_analyze_statements",
-      "description": "Compute margins and Dupont metrics from supplied statements, or host-enabled Yahoo/SEC data (optionally point-in-time on or before ISO date as_of). Missing values stay unknown.",
+      "description": "Compute margins and Dupont metrics from supplied statements, or host-enabled Yahoo/SEC data. Ticker requests with ISO date as_of require an SEC filing on or before that date. Missing values stay unknown.",
       "inputSchema": {
         "properties": {
           "company_name": {
