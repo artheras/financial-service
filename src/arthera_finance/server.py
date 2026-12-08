@@ -40,10 +40,7 @@ def raised_by_service(exc):
     return tb is not None and tb.tb_frame.f_globals.get("__name__", "").startswith("arthera_finance.")
 
 
-_CALLER_SOURCES = {"caller-supplied equity", "caller-supplied bars", "financial-service"}
-
-
-def with_provenance(result):
+def with_provenance(result, *, market_quote=False):
     """Stable source envelope for Cursor, Claude and ChatGPT hosts."""
     if not isinstance(result, dict) or "provenance" in result:
         return result
@@ -58,15 +55,15 @@ def with_provenance(result):
         "as_of": as_of if isinstance(as_of, str) else None,
         "stale": stale if isinstance(stale, bool) else False,
         "verified": result.get("success") is True,
-        "market_quote": result.get("success") is True and source not in _CALLER_SOURCES,
+        "market_quote": result.get("success") is True and market_quote,
         "trading": False,
     }
     return stamped
 
 
-def invoke(fn, *args, **kwargs):
+def invoke(fn, *args, market_quote=False, **kwargs):
     try:
-        return with_provenance(fn(*args, **kwargs))
+        return with_provenance(fn(*args, **kwargs), market_quote=market_quote)
     except SECError as exc:
         return with_provenance({"success": False, "error_code": exc.code, "error": str(exc)})
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
@@ -91,7 +88,7 @@ def financial_service_info() -> dict:
 
 @mcp.tool(annotations=REMOTE_READ)
 def financial_analyze_statements(company_name: str = "", financials: dict | None = None, as_of: str = "") -> dict:
-    """Compute margins and Dupont metrics from supplied statements, or host-enabled Yahoo/SEC data (optionally point-in-time on or before ISO date as_of). Missing values stay unknown."""
+    """Compute margins and Dupont metrics from supplied statements, or host-enabled Yahoo/SEC data. Ticker requests with ISO date as_of require an SEC filing on or before that date. Missing values stay unknown."""
     return invoke(api.analyze_statements, company_name, financials, as_of)
 
 
@@ -212,7 +209,7 @@ def financial_market_history(symbol: str, days: StrictInt = 90, as_of: str = "")
 @mcp.tool(annotations=REMOTE_READ)
 def financial_quote(symbol: str) -> dict:
     """Latest quote from the first configured source that answers (yfinance, Finnhub, Alpha Vantage, Tushare, AkShare), when the host enabled networking. Names its source; may be delayed."""
-    return invoke(api.market_quote, symbol)
+    return invoke(api.market_quote, symbol, market_quote=True)
 
 
 @mcp.tool(annotations=REMOTE_READ)

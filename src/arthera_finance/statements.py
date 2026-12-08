@@ -58,7 +58,7 @@ def compute_financial_metrics(income: dict, balance: dict, cashflow: dict) -> di
     }
 
 
-def _fetch_yahoo_statements(symbol: str, as_of=None):
+def _fetch_yahoo_statements(symbol: str):
     import yfinance as yf
     from curl_cffi.requests import Session
 
@@ -85,8 +85,6 @@ def _fetch_yahoo_statements(symbol: str, as_of=None):
         if inc_df.empty or bal_df.empty:
             raise ValueError("empty_statements")
         periods = inc_df.columns.intersection(bal_df.columns)
-        if as_of is not None:
-            periods = [p for p in periods if getattr(p, "date", lambda: p)() <= as_of]
         if len(periods) == 0:
             raise ValueError("no_common_period")
         period = max(periods)
@@ -132,24 +130,9 @@ def tool_analyze_financial_statements(params: Dict[str, Any]) -> Dict[str, Any]:
         if not params.get("network_enabled", True):
             diagnosis = "network_disabled"
         else:
-            if as_of is not None:
-                from .sec_statements import SECError, fetch_annual_statements
+            if as_of is None:
                 try:
-                    disclosure = fetch_annual_statements(company_name, as_of=as_of)
-                    income, balance = disclosure['income_statement'], disclosure['balance_sheet']
-                    cashflow, period = disclosure['cashflow'], disclosure['period']
-                    source = f"sec-edgar:{company_name}"
-                    source_attempts.append({'source': 'sec-edgar', 'success': True})
-                except SECError as exc:
-                    diagnosis = exc.code
-                    source_attempts.append({'source': 'sec-edgar', 'success': False, 'error_code': exc.code})
-            if not income:
-                try:
-                    income, balance, period = (
-                        _fetch_yahoo_statements(company_name)
-                        if as_of is None
-                        else _fetch_yahoo_statements(company_name, as_of=as_of)
-                    )
+                    income, balance, period = _fetch_yahoo_statements(company_name)
                     source = f"yfinance:{company_name}"
                 except ImportError:
                     diagnosis = "dependency_missing"
@@ -160,15 +143,20 @@ def tool_analyze_financial_statements(params: Dict[str, Any]) -> Dict[str, Any]:
                 except Exception:
                     diagnosis = "source_unavailable"
                 source_attempts.append({'source': 'yfinance', 'success': bool(income), 'error_code': None if income else diagnosis})
-            if not income and as_of is None:
+            if not income:
+                # Yahoo's fiscal period-end labels are not filing timestamps, and
+                # the currently returned values can include later restatements.
                 from .sec_statements import SECError, fetch_annual_statements
                 try:
-                    disclosure = fetch_annual_statements(company_name)
+                    disclosure = (fetch_annual_statements(company_name, as_of=as_of)
+                                  if as_of is not None else fetch_annual_statements(company_name))
                     income, balance = disclosure['income_statement'], disclosure['balance_sheet']
                     cashflow, period = disclosure['cashflow'], disclosure['period']
                     source = f"sec-edgar:{company_name}"
                     source_attempts.append({'source': 'sec-edgar', 'success': True})
                 except SECError as exc:
+                    if as_of is not None:
+                        diagnosis = exc.code
                     source_attempts.append({'source': 'sec-edgar', 'success': False, 'error_code': exc.code})
     if not income:
         fallback_code = next((attempt.get('error_code') for attempt in source_attempts if attempt['source'] == 'sec-edgar'), None)
@@ -178,7 +166,8 @@ def tool_analyze_financial_statements(params: Dict[str, Any]) -> Dict[str, Any]:
             'sec_rate_limited': ' SEC fallback is rate-limited; no automatic retry was made.',
         }.get(fallback_code, f' SEC fallback: {fallback_code}.' if fallback_code else '')
         return {
-            "success": False, "error_code": diagnosis, "source": f"yfinance:{company_name}",
+            "success": False, "error_code": diagnosis,
+            "source": f"{'sec-edgar' if as_of else 'yfinance'}:{company_name}" if source_attempts else None,
             "source_attempts": source_attempts,
             "error": f"No financial statements available for {company_name or 'this company'} ({diagnosis}).{fallback_message} This tool does not estimate missing figures.",
             "next_actions": ["Continue other analysis using available market data; disclose missing financial statements.",
@@ -192,9 +181,9 @@ def tool_analyze_financial_statements(params: Dict[str, Any]) -> Dict[str, Any]:
     metrics.update(company_name=company_name, data_source=source, period=period)
     if as_of is not None:
         metrics["as_of"] = as_of.isoformat()
-        if source.startswith("yfinance:"):
+        if not disclosure:
             metrics["limitations"].append(
-                "Yahoo statement columns reflect fiscal period-end dates without official filing timestamps; verify filing lag for strict point-in-time backtests."
+                "The source date of caller-supplied statements is unverified; as_of is only the requested cutoff."
             )
     if disclosure:
         metrics.update({key: value for key, value in disclosure.items() if key not in {'income_statement', 'balance_sheet', 'cashflow'}})
@@ -205,6 +194,8 @@ def tool_analyze_financial_statements(params: Dict[str, Any]) -> Dict[str, Any]:
         return "unavailable" if value is None else str(value)
     return {
         "success": True, "data": metrics, "source_attempts": source_attempts,
+        "source": source, "as_of": period,
+        "stale": disclosure.get("stale"),
         "summary": f"{company_name} financial metrics ({source}, period {period or 'caller supplied'}): gross margin {display(metrics['gross_margin_pct'])}%; net margin {display(metrics['net_margin_pct'])}%; ROE {display(metrics['dupont']['roe'])}%. Missing metrics are unavailable; solvency was not classified.",
     }
 
@@ -213,7 +204,7 @@ def register_enterprise_finance_tools(tools_dict: Dict[str, Any], schemas_list: 
     tools_dict["analyze_financial_statements"] = (tool_analyze_financial_statements, "Analyze company financial statements (P&L, Balance Sheet, Cash Flow) and Dupont decomposition")
     schemas_list.append({
         "name": "analyze_financial_statements",
-        "description": "Compute supported corporate financial metrics. For a ticker, try Yahoo then SEC annual disclosures. Missing metrics stay unknown; no solvency classification is inferred. Each result identifies its source and reporting period.",
+        "description": "Compute supported corporate financial metrics. For a ticker, try Yahoo then SEC annual disclosures; a historical as_of requires SEC filing evidence. Missing metrics stay unknown; no solvency classification is inferred. Each result identifies its source and reporting period.",
         "parameters": {
             "type": "object",
             "properties": {
