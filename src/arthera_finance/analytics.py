@@ -13,6 +13,8 @@ import math
 import random
 import re
 
+from .session_calendar import parse_expected_sessions, parse_session_date, session_coverage
+
 _SYMBOL = re.compile(r"[A-Za-z0-9.^=/:-]{1,32}")
 
 
@@ -459,8 +461,6 @@ def portfolio_backtest(prices, weights=None, benchmark_closes=None, rebalance="m
 
 def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20, expected_sessions=None):
     """Audit daily OHLCV bars; optionally check coverage against expected trading sessions."""
-    from datetime import date as _date
-
     def _num(val, name):
         if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
             raise ValueError(f"{name} must be a finite number")
@@ -482,25 +482,7 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20, expected_session
     previous_date = None
     eps = 1e-6
 
-    def parse_date(raw):
-        if not isinstance(raw, str) or len(raw) != 10:
-            return None
-        try:
-            parsed = _date.fromisoformat(raw)
-        except ValueError:
-            return None
-        return parsed if parsed.isoformat() == raw else None
-
-    session_dates = None
-    if expected_sessions is not None:
-        if not isinstance(expected_sessions, list) or not 1 <= len(expected_sessions) <= 5000:
-            raise ValueError("expected_sessions must contain 1..5000 dates")
-        session_dates = [parse_date(raw) for raw in expected_sessions]
-        if any(day is None for day in session_dates):
-            raise ValueError("expected_sessions must use valid YYYY-MM-DD dates")
-        if any(left >= right for left, right in zip(session_dates, session_dates[1:])):
-            raise ValueError("expected_sessions must be strictly increasing with no duplicate dates")
-
+    session_dates = parse_expected_sessions(expected_sessions) if expected_sessions is not None else None
 
     for idx, raw in enumerate(bars):
         if not isinstance(raw, dict):
@@ -508,7 +490,7 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20, expected_session
         label = str(raw.get("date") or idx)
         date_value = raw.get("date")
         dates.append(date_value)
-        day = parse_date(date_value)
+        day = parse_session_date(date_value)
         parsed_dates.append(day)
         if day is None:
             if date_value is not None or session_dates is not None:
@@ -596,19 +578,8 @@ def ohlcv_quality_audit(bars, outlier_threshold=4.0, window=20, expected_session
             "suspensions or missing trading sessions."
         )
     else:
-        expected = set(session_dates)
-        missing = sorted(expected - seen_dates)
-        unexpected = sorted(seen_dates - expected)
-        calendar = {
-            "mode": "caller-supplied",
-            "expected_session_count": len(expected),
-            "matched_session_count": len(expected & seen_dates),
-            "missing_session_count": len(missing),
-            "missing_sessions": [day.isoformat() for day in missing[:50]],
-            "unexpected_session_count": len(unexpected),
-            "unexpected_sessions": [day.isoformat() for day in unexpected[:50]],
-        }
-        gap_penalty = len(missing) * 5.0 + len(unexpected) * 2.0
+        calendar = session_coverage(session_dates, seen_dates)
+        gap_penalty = calendar["missing_session_count"] * 5.0 + calendar["unexpected_session_count"] * 2.0
         calendar_limit = "Coverage is relative to the caller-supplied calendar and is not independently verified."
 
     n = max(len(bars), len(session_dates or []))

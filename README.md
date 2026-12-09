@@ -48,7 +48,7 @@ structured report and `--connection ID` to check one configured connection.
 | financial_parse_sec_facts | Supplied companyfacts; one aligned annual filing, explicit provenance and stale-period labels |
 | financial_verify_memo_margin | Exact issuer and annual reporting period, explicit cutoff, two-decimal gross margin comparison; evidence or a reason; offline |
 | financial_risk_metrics | Ordered positive equity values; sample Sharpe, drawdown, total return and annual-frequency assumption |
-| financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; simulation only |
+| financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; optional session-coverage gate; simulation only |
 | financial_ichimoku | Ichimoku components and their states for supplied daily bars (at least 78); not a trade signal; no network |
 | financial_walk_forward | Walk-forward test of the MA crossover on supplied closes: in-sample parameter choice, out-of-sample result vs buy and hold, costs, no look-ahead; no network |
 | financial_market_history | Host-enabled Yahoo unadjusted daily history, source/as_of/retrieved_at; not a live quote |
@@ -121,6 +121,17 @@ ranges without modifying inputs. In explicit-calendar mode, read the
 list, gap categories are guesses, not confirmed market closures. The tool checks
 consistency with the supplied schedule; it does not authenticate it or certify
 data quality. Check counts and issues directly rather than relying on the score.
+
+To enforce the same completeness requirement during simulation, also pass
+`expected_sessions` to `financial_backtest` as a map of every input symbol to
+its ordered exchange session dates (for example
+`{"TEST": ["2025-07-03", "2025-07-07", "2025-07-08"]}`). The service compares
+bars and calendars through the same optional inclusive `as_of`. Missing or
+extra sessions return `bar_coverage_incomplete`, a bounded per-symbol
+`session_coverage` result and the calendar hash, but no simulation. A
+successful gated run includes its coverage and calendar hash too. Omit the
+argument to keep the existing simulation behavior; no exchange calendar is
+guessed or authenticated.
 
 ## Replay a financial memo review offline
 

@@ -123,9 +123,10 @@ def financial_risk_metrics(equity: list[StrictFloat], periods_per_year: StrictFl
 @mcp.tool(annotations=READ)
 def financial_backtest(data: dict, strategy: str = "buy_hold", starting_cash: StrictFloat = 100000,
                        commission: StrictFloat = 0.0005, slippage: StrictFloat = 0.0005,
-                       fast: StrictInt = 10, slow: StrictInt = 30, as_of: str = "") -> dict:
-    """Simulate supplied daily OHLC bars with buy_hold or sma_cross (optionally truncated on or before ISO date as_of to prevent look-ahead bias); orders fill at the next open. Does not place trades."""
-    return invoke(api.backtest, data, strategy, starting_cash, commission, slippage, fast, slow, as_of)
+                       fast: StrictInt = 10, slow: StrictInt = 30, as_of: str = "",
+                       expected_sessions: dict[str, list[str]] | None = None) -> dict:
+    """Simulate supplied daily OHLC bars with buy_hold or sma_cross, optionally truncated at ISO date as_of. If supplied, expected_sessions must match bar dates per symbol before simulation. Orders fill at the next open. No trades are placed."""
+    return invoke(api.backtest, data, strategy, starting_cash, commission, slippage, fast, slow, as_of, expected_sessions)
 
 
 @mcp.tool(annotations=READ)

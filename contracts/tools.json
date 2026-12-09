@@ -161,7 +161,7 @@
     },
     {
       "name": "financial_backtest",
-      "description": "Simulate supplied daily OHLC bars with buy_hold or sma_cross (optionally truncated on or before ISO date as_of to prevent look-ahead bias); orders fill at the next open. Does not place trades.",
+      "description": "Simulate supplied daily OHLC bars with buy_hold or sma_cross, optionally truncated at ISO date as_of. If supplied, expected_sessions must match bar dates per symbol before simulation. Orders fill at the next open. No trades are placed.",
       "inputSchema": {
         "properties": {
           "data": {
@@ -203,6 +203,24 @@
             "default": "",
             "title": "As Of",
             "type": "string"
+          },
+          "expected_sessions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Sessions"
           }
         },
         "required": [
