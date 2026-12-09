@@ -5,6 +5,19 @@ Code. The service runs independently of aria-code and provides a local stdio MCP
 interface using the official MCP Python SDK. No language-model account or API key
 is needed for supplied-data calculations.
 
+## Offline gross-margin review
+
+After installing Financial Service and trusted [Document Studio](https://github.com/artheras/arthera-doc-studio)
+in the same virtual environment, try:
+
+```sh
+arthera-finance-review --demo --output ./finance-review
+```
+
+The synthetic example produces an evidence-linked review with Word, Excel and a
+checksum manifest. No account, API key or broker connection is required.
+[Import local Company Facts or run the same workflow through Aria Code and Ollama](docs/offline-memo-workflow.md).
+
 ## Install from source
 
 Python 3.11+. Install from source:
@@ -33,8 +46,9 @@ structured report and `--connection ID` to check one configured connection.
 | financial_service_info | Version, host-selected network state, no trading capability |
 | financial_analyze_statements | Supplied statements; or ticker-based Yahoo/SEC reads when enabled. A historical ticker cutoff requires an SEC filing on or before that date; Yahoo period-end labels are not proof of filing availability. |
 | financial_parse_sec_facts | Supplied companyfacts; one aligned annual filing, explicit provenance and stale-period labels |
+| financial_verify_memo_margin | Exact issuer and annual reporting period, explicit cutoff, two-decimal gross margin comparison; evidence or a reason; offline |
 | financial_risk_metrics | Ordered positive equity values; sample Sharpe, drawdown, total return and annual-frequency assumption |
-| financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; simulation only |
+| financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; optional session-coverage gate; simulation only |
 | financial_ichimoku | Ichimoku components and their states for supplied daily bars (at least 78); not a trade signal; no network |
 | financial_walk_forward | Walk-forward test of the MA crossover on supplied closes: in-sample parameter choice, out-of-sample result vs buy and hold, costs, no look-ahead; no network |
 | financial_market_history | Host-enabled Yahoo unadjusted daily history, source/as_of/retrieved_at; not a live quote |
@@ -107,6 +121,54 @@ ranges without modifying inputs. In explicit-calendar mode, read the
 list, gap categories are guesses, not confirmed market closures. The tool checks
 consistency with the supplied schedule; it does not authenticate it or certify
 data quality. Check counts and issues directly rather than relying on the score.
+
+To enforce the same completeness requirement during simulation, also pass
+`expected_sessions` to `financial_backtest` as a map of every input symbol to
+its ordered exchange session dates (for example
+`{"TEST": ["2025-07-03", "2025-07-07", "2025-07-08"]}`). The service compares
+bars and calendars through the same optional inclusive `as_of`. Missing or
+extra sessions return `bar_coverage_incomplete`, a bounded per-symbol
+`session_coverage` result and the calendar hash, but no simulation. A
+successful gated run includes its coverage and calendar hash too. Omit the
+argument to keep the existing simulation behavior; no exchange calendar is
+guessed or authenticated.
+
+## Replay a financial memo review offline
+
+After installing the package, run:
+
+```sh
+arthera-finance-memo-demo --output ./memo-review
+```
+
+This replays *synthetic* filings. The first case compares the memo's **68.00%**
+with **74.99%** supported by the supplied values. The second has no matching
+gross profit and intentionally returns no margin or difference. Both output
+the inputs and the structured review JSON in a new directory. The SHA-256
+identifies the canonical supplied Company Facts object, not the SEC original
+or the entire request; the period, cutoff and claim are separate fields.
+
+Use `--doc-studio /absolute/path/to/arthera-doc-studio` to write XLSX
+and DOCX review copies using the same results. The normal case includes formulas and
+a provenance tab; the missing case has blank calculated cells. Formula
+recalculation uses LibreOffice when present. No Confluence write, approval
+or model access occurs. See the [offline memo workflow](docs/offline-memo-workflow.md)
+for exact Aria Code setup, local requests, and deterministic acceptance.
+
+From an MCP client, call `financial_verify_memo_margin` with the decoded SEC
+Company Facts object under `facts`, the expected issuer's `expected_cik`, the
+exact fiscal annual `period_end`, an inclusive `as_of` date (ISO dates),
+and `claimed_margin_pct`, a decimal **percentage** string such as `"68.00"`.
+The service uses the latest eligible filing for the requested period and
+requires both USD facts from that filing. It never mixes a quarter or older
+filing into that pair. It rounds the computed margin to two decimals before
+comparing it to the memo. A blocked review explains why: for example, facts
+missing, filed after cutoff, conflicting or mismatched basis. Links locate the
+filing index and Company Facts data using the supplied CIK and accession;
+the SEC documents [the link structure](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
+The MCP call does not fetch those links or authenticate the supplied data.
+This tool accepts annual US GAAP 10-K / 10-K/A only; it does not parse free-form
+memo text or PDFs.
 
 ## Connect clients
 

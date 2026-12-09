@@ -55,7 +55,7 @@ async def test_real_standard_mcp_stdio_session():
             tools = (await session.list_tools()).tools
             names = {tool.name for tool in tools}
             assert names == {"financial_service_info", "financial_analyze_statements",
-                             "financial_parse_sec_facts", "financial_risk_metrics",
+                             "financial_parse_sec_facts", "financial_verify_memo_margin", "financial_risk_metrics",
                              "financial_backtest", "financial_market_history", "financial_broker_connections",
                              "financial_broker_account", "financial_broker_positions", "financial_broker_orders",
                              "financial_quote", "financial_fundamentals", "financial_datasource_status",

@@ -12,6 +12,7 @@ import re
 from . import performance_stats as stats
 from . import symbols as symbol_resolver
 from .backtest_engine import Bar, BacktestEngine, get_strategy
+from .session_calendar import parse_expected_sessions, session_coverage
 from .statements import tool_analyze_financial_statements
 
 
@@ -85,7 +86,7 @@ def risk_metrics(equity, periods_per_year=252):
 
 
 def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
-             slippage=0.0005, fast=10, slow=30, as_of=""):
+             slippage=0.0005, fast=10, slow=30, as_of="", expected_sessions=None):
     cutoff = parse_as_of(as_of)
     cutoff_iso = cutoff.isoformat() if cutoff is not None else None
     raw = bounded_json(data)
@@ -96,7 +97,14 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
     cash = finite(starting_cash, "starting_cash", 0.01, 1e15)
     fee = finite(commission, "commission", 0, 0.1)
     slip = finite(slippage, "slippage", 0, 0.1)
-    bars, total = {}, 0
+    calendar_hash = None
+    if expected_sessions is not None:
+        if not isinstance(expected_sessions, dict) or expected_sessions.keys() != data.keys():
+            raise ValueError("expected_sessions must map every supplied symbol to its session dates")
+        # The same bounds as the per-symbol audit, and avoid unbounded serializing of raw calendars.
+        calendars = {symbol: parse_expected_sessions(sessions) for symbol, sessions in expected_sessions.items()}
+        calendar_hash = hashlib.sha256(bounded_json(expected_sessions, 2_200_000)).hexdigest()
+    bars, coverage, total = {}, {}, 0
     for symbol, rows in data.items():
         if not isinstance(symbol, str) or not re.fullmatch(r"[A-Za-z0-9.^=/:-]{1,32}", symbol):
             raise ValueError("Invalid symbol")
@@ -122,6 +130,16 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
         if len(converted) < 2:
             raise ValueError("Each symbol requires at least 2 bars on or before as_of")
         bars[symbol] = converted
+        if expected_sessions is not None:
+            requested = [day for day in calendars[symbol] if cutoff is None or day <= cutoff]
+            coverage[symbol] = session_coverage(requested, (date.fromisoformat(bar.date) for bar in converted))
+    if any(check["missing_session_count"] or check["unexpected_session_count"] for check in coverage.values()):
+        return {
+            "success": False, "error_code": "bar_coverage_incomplete",
+            "error": "Daily bars do not match the supplied calendar; simulation was not run.",
+            "session_coverage": coverage, "calendar_sha256": calendar_hash, "as_of": cutoff_iso,
+            "source": "caller-supplied bars",
+        }
     kwargs = {"fast": fast, "slow": slow} if strategy == "sma_cross" else {}
     chosen = get_strategy(strategy, **kwargs)
     result = asdict(BacktestEngine(starting_cash=cash, commission=fee, slippage=slip).run(bars, chosen))
@@ -134,6 +152,9 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
            "output_tail_limit": 100}
     if cutoff_iso is not None:
         out["as_of"] = cutoff_iso
+    if expected_sessions is not None:
+        out.update(session_coverage=coverage, calendar_sha256=calendar_hash,
+                   limitations=["Coverage is relative to caller-supplied calendars, not independently verified."])
     return out
 
 

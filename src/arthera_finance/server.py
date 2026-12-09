@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import StrictFloat, StrictInt
 from . import __version__, analytics, api, due_diligence, industry_kpis, strategies, valuation
+from .memo_check import verify_margin
 from .sec_statements import parse_annual_statements, SECError
 from .brokers import service as broker_service
 from .brokers.worker import call as broker_query
@@ -106,6 +107,14 @@ def financial_parse_sec_facts(facts: dict, as_of: str = "") -> dict:
 
 
 @mcp.tool(annotations=READ)
+def financial_verify_memo_margin(
+    facts: dict, expected_cik: str, period_end: str, as_of: str, claimed_margin_pct: str
+) -> dict:
+    """Compare a memo's annual gross margin with supplied SEC companyfacts as of a date. Pass percentage units as a string, e.g. 68.00. Returns evidence or a reason; never fetches or writes."""
+    return invoke(verify_margin, facts, expected_cik, period_end, as_of, claimed_margin_pct)
+
+
+@mcp.tool(annotations=READ)
 def financial_risk_metrics(equity: list[StrictFloat], periods_per_year: StrictFloat = 252) -> dict:
     """Calculate drawdown, total return and sample Sharpe on ordered equity values with an explicit annual-frequency assumption."""
     return invoke(api.risk_metrics, equity, periods_per_year)
@@ -114,9 +123,10 @@ def financial_risk_metrics(equity: list[StrictFloat], periods_per_year: StrictFl
 @mcp.tool(annotations=READ)
 def financial_backtest(data: dict, strategy: str = "buy_hold", starting_cash: StrictFloat = 100000,
                        commission: StrictFloat = 0.0005, slippage: StrictFloat = 0.0005,
-                       fast: StrictInt = 10, slow: StrictInt = 30, as_of: str = "") -> dict:
-    """Simulate supplied daily OHLC bars with buy_hold or sma_cross (optionally truncated on or before ISO date as_of to prevent look-ahead bias); orders fill at the next open. Does not place trades."""
-    return invoke(api.backtest, data, strategy, starting_cash, commission, slippage, fast, slow, as_of)
+                       fast: StrictInt = 10, slow: StrictInt = 30, as_of: str = "",
+                       expected_sessions: dict[str, list[str]] | None = None) -> dict:
+    """Simulate supplied daily OHLC bars with buy_hold or sma_cross, optionally truncated at ISO date as_of. If supplied, expected_sessions must match bar dates per symbol before simulation. Orders fill at the next open. No trades are placed."""
+    return invoke(api.backtest, data, strategy, starting_cash, commission, slippage, fast, slow, as_of, expected_sessions)
 
 
 @mcp.tool(annotations=READ)
