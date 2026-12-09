@@ -181,9 +181,9 @@ def financial_portfolio_backtest(prices: dict[str, list[StrictFloat]], weights: 
 
 @mcp.tool(annotations=READ)
 def financial_ohlcv_quality_audit(bars: list[dict], outlier_threshold: StrictFloat = 4.0,
-                                  window: StrictInt = 20) -> dict:
-    """Audit OHLCV bars (each with close and optional date, open, high, low, volume) for price/volume integrity violations, rolling return Z-score outliers, calendar gaps, and a 0..100 quality score. No network."""
-    return invoke(analytics.ohlcv_quality_audit, bars, outlier_threshold, window)
+                                  window: StrictInt = 20, expected_sessions: list[str] | None = None) -> dict:
+    """Audit daily OHLCV bars for price/volume or chronology issues, rolling return outliers, and data coverage. Optionally pass an ascending YYYY-MM-DD exchange session list for exact completeness checks. No network."""
+    return invoke(analytics.ohlcv_quality_audit, bars, outlier_threshold, window, expected_sessions)
 
 
 @mcp.tool(annotations=READ)
