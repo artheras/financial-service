@@ -55,11 +55,14 @@ Go runtime; on Windows this is `aria-native.exe`. The command builds temporary
 MCP configuration for the single report tool and does not edit your normal
 Aria or project configuration. The prompt is fixed, contains no filing data,
 and the report's calculations are performed by the verifier, not the model.
-The tool calculates a structured result inside a temporary workspace. The
-launcher checks the Aria tool receipt, validates that staged result and only
-then generates the requested files outside the agent's turn. If the model does not complete the expected tool
-call, the command reports that failure instead of silently switching models
-or fabricating a result. Remove the Aria options to use the deterministic path.
+The tool stages the preconfigured review once inside a temporary workspace.
+If the model repeats the same tool call with no arguments, it receives the
+existing receipt; no second staging write occurs. The launcher rejects failed,
+incomplete or unexpected tool calls, then checks the staged manifest and
+compares the report to its independent calculation before exporting once outside
+the agent's turn. If the model cannot complete the review, the command reports
+failure instead of switching models. Remove the Aria options to use the
+deterministic path.
 
 ## Install the local candidate
 

@@ -91,42 +91,107 @@ def verify_bundle(output, office):
     return json.loads((output / "review.review.json").read_text(encoding="utf-8"))
 
 
+class _StagedReport:
+    """A single, fixed request. Replays cannot write another staging bundle."""
+
+    def __init__(self, request, output, options):
+        self.request = request
+        self.output = output
+        self.options = options
+        self._lock = asyncio.Lock()
+        self._attempted = False
+        self._receipt = None
+
+    async def run(self):
+        async with self._lock:
+            if not self._attempted:
+                self._attempted = True
+                try:
+                    result = await create_review(self.request, self.output, **self.options)
+                except (OSError, ValueError, RuntimeError):
+                    # Return MCP isError, not a successful call carrying {"ok": false}.
+                    raise RuntimeError("The report could not be staged locally.") from None
+                self._receipt = {"ok": True, "status": result["status"], "manifest": "manifest.json"}
+            if self._receipt is None:
+                # A failed or cancelled attempt may have written part of the bundle.
+                raise RuntimeError("The staging attempt did not finish; start a new review.")
+            return dict(self._receipt)
+
+
 def serve(config):
     """Local stdio worker. Its only tool has no caller-controlled arguments."""
-    from mcp.server.fastmcp import FastMCP
-    from mcp.types import ToolAnnotations
+    from mcp.server import Server
+    from mcp.server.stdio import stdio_server
+    from mcp.types import TextContent, Tool, ToolAnnotations
 
     state = json.loads(config.read_text(encoding="utf-8"))
     output = Path(state.pop("output"))
     request = state.pop("request")
-    server = FastMCP("Aria offline gross margin review")
+    server = Server("Aria offline gross margin review")
+    report = _StagedReport(request, output, state)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
-                                            idempotentHint=False, openWorldHint=False))
-    async def work_build_finance_report() -> dict:
-        """Compute the preconfigured review and write its structured result to the staging workspace."""
-        try:
-            result = await create_review(request, output, **state)
-        except (OSError, ValueError, RuntimeError):
-            return {"ok": False, "error": "The report could not be completed locally."}
-        return {"ok": True, "status": result["status"], "manifest": "manifest.json"}
+    @server.list_tools()
+    async def list_tools():
+        return [Tool(
+            name=_TOOL,
+            description="Stage the preconfigured review once. Repeating the call returns the same receipt.",
+            inputSchema={"type": "object", "properties": {}, "additionalProperties": False},
+            annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                        idempotentHint=True, openWorldHint=False),
+        )]
 
-    server.run(transport="stdio")
+    @server.call_tool()
+    async def call_tool(name, arguments):
+        if name != _TOOL or arguments != {}:
+            raise ValueError("Only the configured review with empty arguments is allowed.")
+        return [TextContent(type="text", text=json.dumps(await report.run()))]
+
+    async def run():
+        async with stdio_server() as streams:
+            await server.run(*streams, server.create_initialization_options())
+
+    asyncio.run(run())
 
 
 def successful_aria_turn(stream):
-    events = [json.loads(line) for line in stream if line.strip()]
-    calls = [v for v in events if v.get("type") == "tool.started"]
-    completed = [v for v in events if v.get("type") == "tool.completed"]
-    turns = [v for v in events if v.get("type") == "turn.completed"]
-    return (
-        len(calls) == len(completed) == len(turns) == 1
-        and calls[0].get("tool") == _ARIA_TOOL
-        and calls[0].get("params") == {}
-        and completed[0].get("tool") == _ARIA_TOOL
-        and completed[0].get("success") is True
-        and turns[0].get("status") == "ok"
-    )
+    """Accept only complete sequential pairs for this one idempotent tool."""
+    turn, pending, completed, ended = None, False, 0, False
+    try:
+        for line in stream:
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                return False
+            kind = event.get("type")
+            if kind not in ("turn.started", "tool.started", "tool.completed", "turn.completed"):
+                continue
+            turn_id = event.get("turn_id")
+            if kind == "turn.started":
+                if turn is not None or not isinstance(turn_id, str) or not turn_id:
+                    return False
+                turn = turn_id
+                continue
+            if turn is None or turn_id != turn:
+                return False
+            if kind == "tool.started":
+                if ended or pending or event.get("tool") != _ARIA_TOOL or event.get("params") != {}:
+                    return False
+                pending = True
+            elif kind == "tool.completed":
+                if (ended or not pending or event.get("tool") != _ARIA_TOOL
+                        or event.get("success") is not True or event.get("error")):
+                    return False
+                pending = False
+                completed += 1
+            elif kind == "turn.completed":
+                if (ended or pending or not completed or event.get("status") != "ok"
+                        or event.get("success") is not True):
+                    return False
+                ended = True
+    except ValueError:
+        return False
+    return ended
 
 
 def run_aria(native, model, port, request, output, **options):
@@ -173,7 +238,7 @@ def run_aria(native, model, port, request, output, **options):
                                     stdout=log, stderr=subprocess.DEVNULL, timeout=180, check=False)
             log.seek(0)
             if result.returncode or not successful_aria_turn(log):
-                raise ValueError("Aria did not complete the single expected tool call. "
+                raise ValueError("Aria did not complete the expected report tool safely. "
                                  "No successful Aria run is claimed; try the deterministic mode.")
         verified = verify_bundle(staged, False)
         expected = verify_margin(**request, synthetic=options["synthetic"])
