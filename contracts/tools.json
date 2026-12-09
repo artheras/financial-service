@@ -85,6 +85,50 @@
       }
     },
     {
+      "name": "financial_verify_memo_margin",
+      "description": "Compare a memo's annual gross margin with supplied SEC companyfacts as of a date. Pass percentage units as a string, e.g. 68.00. Returns evidence or a reason; never fetches or writes.",
+      "inputSchema": {
+        "properties": {
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
+          "expected_cik": {
+            "title": "Expected Cik",
+            "type": "string"
+          },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "claimed_margin_pct": {
+            "title": "Claimed Margin Pct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "facts",
+          "expected_cik",
+          "period_end",
+          "as_of",
+          "claimed_margin_pct"
+        ],
+        "title": "financial_verify_memo_marginArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "financial_risk_metrics",
       "description": "Calculate drawdown, total return and sample Sharpe on ordered equity values with an explicit annual-frequency assumption.",
       "inputSchema": {

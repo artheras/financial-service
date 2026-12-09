@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import StrictFloat, StrictInt
 from . import __version__, analytics, api, due_diligence, industry_kpis, strategies, valuation
+from .memo_check import verify_margin
 from .sec_statements import parse_annual_statements, SECError
 from .brokers import service as broker_service
 from .brokers.worker import call as broker_query
@@ -103,6 +104,14 @@ def financial_parse_sec_facts(facts: dict, as_of: str = "") -> dict:
             res["as_of"] = cutoff.isoformat()
         return {"success": True, **res}
     return invoke(parse)
+
+
+@mcp.tool(annotations=READ)
+def financial_verify_memo_margin(
+    facts: dict, expected_cik: str, period_end: str, as_of: str, claimed_margin_pct: str
+) -> dict:
+    """Compare a memo's annual gross margin with supplied SEC companyfacts as of a date. Pass percentage units as a string, e.g. 68.00. Returns evidence or a reason; never fetches or writes."""
+    return invoke(verify_margin, facts, expected_cik, period_end, as_of, claimed_margin_pct)
 
 
 @mcp.tool(annotations=READ)
