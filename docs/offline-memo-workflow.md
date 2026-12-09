@@ -171,3 +171,26 @@ workspace:
 The deterministic CLI uses the same Finance verifier and talks to Document
 Studio over stdio. The raw Finance MCP tool is independently tested. A model's
 tool selection and argument handling are a separate client check.
+
+## Prepare a reduced evidence summary for sharing
+
+Private review is the default and continues to save the raw inputs needed for
+local replay, plus its full filing provenance and optional DOCX/XLSX. Do not
+share that folder as-is. Create a new, separate directory using the standalone
+profile:
+
+```sh
+arthera-finance-review --demo --shareable --output ./shareable-demo
+arthera-finance-review --facts ./local-companyfacts.json --cik 1234567 \
+  --period-end 2024-12-31 --as-of 2025-03-01 --claim 68.00 \
+  --shareable --output ./shareable-review
+```
+
+This writes only `EVIDENCE.md`, `evidence-summary.json`, and a manifest hashing
+those two files (not the inputs). The summary keeps the percentage comparison,
+period/cutoff, filing date and reporting basis when available. It omits the
+issuer ID, accession, URLs, exact source amounts, tags, raw facts, source
+paths/hashes, and replay files. A blocked result has no calculated values.
+No Office documents, model or Aria replay are included in this profile. Review
+the remaining dates and percentages before sharing externally. The summary
+does not independently authenticate the input.

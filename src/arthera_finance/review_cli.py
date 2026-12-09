@@ -13,18 +13,19 @@ import tempfile
 
 from .memo_check import verify_margin
 from .memo_demo import dump, export_artifacts, fixture, workbook_amounts
+from .share_review import export_shareable
 
 _TOOL = "work_build_finance_report"
 _ARIA_TOOL = "mcp__localfinance__" + _TOOL
 _LIMIT = 20 * 1024 * 1024
 
 
-def load_facts(path):
+def load_facts(path, *, include_source_hash=True):
     with path.open("rb") as source:
         raw = source.read(_LIMIT + 1)
     if len(raw) > _LIMIT:
         raise ValueError("Company Facts JSON exceeds 20 MiB")
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+    return json.loads(raw), hashlib.sha256(raw).hexdigest() if include_source_hash else None
 
 
 def report_paths(office):
@@ -263,6 +264,8 @@ def main(argv=None):
     parser.add_argument("--as-of", help="Evidence cutoff date, YYYY-MM-DD")
     parser.add_argument("--claim", help="Claimed gross margin as a percentage, e.g. 68.00")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
+    parser.add_argument("--shareable", action="store_true",
+                        help="Export only the reduced evidence summary and its checksum manifest")
     parser.add_argument("--json-only", action="store_true", help="Do not require Document Studio")
     parser.add_argument("--aria-native", type=Path, help="Optional installed native Aria executable")
     parser.add_argument("--model", help="Ollama tag for optional Aria mode")
@@ -275,12 +278,19 @@ def main(argv=None):
         parser.error("--facts requires --cik, --period-end, --as-of and --claim")
     if bool(args.aria_native) != bool(args.model) or (args.port is not None and not args.aria_native):
         parser.error("--aria-native and --model are required together; --port is optional")
-    output = args.output.parent.resolve() / args.output.name
+    if args.shareable and (args.aria_native or args.json_only):
+        parser.error("--shareable has its own export format; use it without Aria or --json-only")
     try:
-        facts, source_hash = load_facts(args.facts) if args.facts else (fixture(), None)
+        output = args.output.parent.resolve() / args.output.name
+        facts, source_hash = (load_facts(args.facts, include_source_hash=not args.shareable)
+                              if args.facts else (fixture(), None))
         fields = fields if args.facts else ["1", "2024-12-31", "2025-03-01", "68.00"]
         request = dict(zip(("expected_cik", "period_end", "as_of", "claimed_margin_pct"), fields))
         request["facts"] = facts
+        if args.shareable:
+            summary = export_shareable(output, verify_margin(**request, synthetic=args.demo), synthetic=args.demo)
+            print(f"Shareable evidence summary created: {summary['status']}. Review the retained figures and dates.")
+            return
         options = {"synthetic": args.demo, "source_hash": source_hash, "office": not args.json_only}
         if args.aria_native:
             report = run_aria(args.aria_native.resolve(), args.model,
@@ -292,6 +302,8 @@ def main(argv=None):
         parser.exit(1, "Review not completed: Aria and the local model timed out. "
                        "Try a faster tool-capable model or remove the Aria options.\n")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        if args.shareable:
+            parser.exit(1, "Evidence summary not completed. Check the input and choose a new output directory.\n")
         parser.exit(1, f"Review not completed: {exc}\n")
     if report["verified_margin_pct"] is None:
         print(f"Not verifiable: {report['reason']}")
