@@ -260,3 +260,11 @@ public-literature research only and cannot receive patient records or approve
 clinical use. Production storage and networking require explicit operator setup.
 Plugin workflows and host templates are maintained in
 [aria-plugins](https://github.com/artheras/aria-plugins).
+
+### Review several memo claims in one pass
+
+`arthera-finance-review-batch --facts companyfacts.json --claims examples/batch-claims.csv --cik 320193 --output batch-review`
+
+Use a UTF-8 CSV (the example is for Apple FY2024) with one row per annual claim, an explicit fiscal period end and evidence cutoff. Supported metrics: `gross_margin` in `percent`, and `revenue` or `gross_profit` in `USD` or `USD_millions`. Both amount metrics conservatively require the same coherent annual filing basis used for margin. No FX conversion, external lookup or model is performed.
+
+Open `review.csv` to triage discrepancies, unverified rows and invalid values; `review.json` holds the filing links, cited fields and source fingerprints. `manifest.json` contains checksums and is written last. A completed batch can contain discrepancies or unresolved claims; its exit status is not a report approval.
