@@ -29,6 +29,7 @@ arthera-financial-service = "arthera_finance.server:main"
 arthera-finance-doctor = "arthera_finance.doctor:main"
 arthera-finance-memo-demo = "arthera_finance.memo_demo:main"
 arthera-finance-review = "arthera_finance.review_cli:main"
+arthera-finance-review-batch = "arthera_finance.batch_review:main"
 arthera-trading = "arthera_finance.trading_server:main"
 
 [tool.setuptools.packages.find]

@@ -1,0 +1,9 @@
+claim_id,metric,period_end,as_of,claimed_value,unit
+margin-correct,gross_margin,2024-09-28,2024-11-01,46.21,percent
+margin-mismatch,gross_margin,2024-09-28,2024-11-01,47.00,percent
+sales,revenue,2024-09-28,2024-11-01,391035,USD_millions
+gross-profit,gross_profit,2024-09-28,2024-11-01,180683000000,USD
+before-filing,gross_margin,2024-09-28,2024-10-31,46.21,percent
+wrong-period,gross_margin,2024-12-31,2024-11-01,46.21,percent
+wrong-unit,revenue,2024-09-28,2024-11-01,391035,EUR
+wrong-scale,revenue,2024-09-28,2024-11-01,391035,USD
