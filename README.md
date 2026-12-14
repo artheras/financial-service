@@ -18,6 +18,14 @@ The synthetic example produces an evidence-linked review with Word, Excel and a
 checksum manifest. No account, API key or broker connection is required.
 [Import local Company Facts or run the same workflow through Aria Code and Ollama](docs/offline-memo-workflow.md).
 
+## Offline backtest audit
+
+`arthera-backtest-audit --example causal --fee-bps 5` generates a reproducible audit
+of a fictional close-to-close simulation. It can also use your local CSV and
+reports future-data reads, missing lineage, and modeled fees. This command does not
+call Aria Code, fetch market data, or send your files anywhere. See the
+[backtest audit guide](docs/local-backtest-audit.md).
+
 ## Install from source
 
 Python 3.11+. Install from source:

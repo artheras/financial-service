@@ -160,7 +160,7 @@ class BacktestEngine:
         cost_basis: Dict[str, float] = {s: 0.0 for s in symbols}  # avg cost
         history: Dict[str, List[Bar]] = {s: [] for s in symbols}
         last_close: Dict[str, float] = {s: 0.0 for s in symbols}
-        pending: List[StrategyOrder] = []   # buy/sell orders queued for next open
+        pending: List[tuple[str, StrategyOrder]] = []   # decision date, order
         equity_curve: List[Dict[str, Any]] = []
         trades: List[Dict[str, Any]] = []
 
@@ -174,7 +174,7 @@ class BacktestEngine:
                     last_close[s] = b.close
 
             # 1) Fill yesterday's orders at today's open (cost + slippage).
-            for order in pending:
+            for signal_date, order in pending:
                 b = cur.get(order.symbol)
                 if b is None or order.quantity <= 0:
                     continue
@@ -198,7 +198,7 @@ class BacktestEngine:
                     )
                     positions[order.symbol] = new_qty
                     cash -= gross + fee
-                    trades.append({"date": date, "symbol": order.symbol, "side": "buy",
+                    trades.append({"date": date, "signal_date": signal_date, "symbol": order.symbol, "side": "buy",
                                    "qty": round(qty, 6), "price": round(fill, 6),
                                    "fee": round(fee, 6)})
                 else:  # sell
@@ -210,7 +210,7 @@ class BacktestEngine:
                     realized = (fill - cost_basis[order.symbol]) * qty - fee
                     positions[order.symbol] -= qty
                     cash += gross - fee
-                    trades.append({"date": date, "symbol": order.symbol, "side": "sell",
+                    trades.append({"date": date, "signal_date": signal_date, "symbol": order.symbol, "side": "sell",
                                    "qty": round(qty, 6), "price": round(fill, 6),
                                    "fee": round(fee, 6), "realized_pnl": round(realized, 6)})
             pending = []
@@ -227,7 +227,7 @@ class BacktestEngine:
             except Exception:
                 orders = []
             for o in orders:
-                pending.append(self._normalize(o, equity, prices, positions))
+                pending.append((date, self._normalize(o, equity, prices, positions)))
 
         metrics = _metrics(equity_curve, trades, self.periods_per_year)
         benchmark = self._buy_hold(data, all_dates)

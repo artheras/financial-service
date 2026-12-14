@@ -47,3 +47,8 @@ analysis/, strategies/ and mcp_server.py -- are not in this repository and are
 not covered by this license; the code here imports them optionally and degrades
 when they are absent. See CLOSING_SOURCE.md and
 tests/test_engine_boundary.py, which pins that split.
+
+Local backtest audit
+--------------------
+The local backtest audit incorporates work from Aria Code.
+Copyright 2025-2026 Arthera. Licensed under the Apache License, Version 2.0.
