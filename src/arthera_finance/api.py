@@ -149,7 +149,13 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
     result["trades"] = result["trades"][-100:]
     out = {"success": True, "simulation": True, "source": "caller-supplied bars",
            "input_sha256": hashlib.sha256(raw).hexdigest(), "result": result,
-           "output_tail_limit": 100}
+           "output_tail_limit": 100,
+           "execution_model": {
+               "signal": "session_close", "fill": "next_simulation_session_open",
+               "commission_rate": fee, "slippage_rate": slip,
+               "trace": "Each returned trade records its simulated signal_date and fill date.",
+               "limits": "Engine trace only; not evidence of actual fills or source publication time.",
+           }}
     if cutoff_iso is not None:
         out["as_of"] = cutoff_iso
     if expected_sessions is not None:

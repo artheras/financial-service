@@ -14,8 +14,11 @@ recorder. The correct version shifts the signal to the prior close; the leaky
 control uses the current close; and `missing` drops one trace entry.
 
 This audit uses close-to-close returns and a one-way fee. The existing MCP
-`financial_backtest` uses next-open fills on OHLC bars and is unchanged; its returns
-are not directly comparable to this CLI. Neither entry point validates live fills.
+`financial_backtest` uses next-open fills on OHLC bars; its returns are not directly comparable to this
+CLI. Its tool response includes the modeled commission and slippage rates under
+`execution_model`, plus `signal_date` and the fill `date` on each returned trade.
+These timestamps describe the simulator's own decisions, not market executions or
+the availability of external data. The tool still returns only the last 100 trades.
 
 To run the built-in strategy on your own local series (no position file needed):
 
