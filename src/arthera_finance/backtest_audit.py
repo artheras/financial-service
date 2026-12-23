@@ -216,6 +216,8 @@ def main(argv=None):
     parser.add_argument("--positions", type=Path)
     parser.add_argument("--fee-bps", help="Declared one-way trading cost. Supply 0 explicitly for a cost-free control.")
     parser.add_argument("--output", type=Path, help="New report file; otherwise emit JSON to stdout.")
+    parser.add_argument("--evidence-pack", type=Path,
+                        help="New directory for a JSON + Markdown evidence pack of this audit report.")
     args = parser.parse_args(argv)
     if args.example is not None and (args.prices is not None or args.positions is not None or args.strategy is not None):
         parser.error("Use --example without other input options.")
@@ -236,6 +238,14 @@ def main(argv=None):
     except (EvidenceError, DecimalException, OSError, UnicodeError, csv.Error) as err:
         reason = str(err) if isinstance(err, EvidenceError) else type(err).__name__
         result = {"schema": SCHEMA, "status": "unverifiable", "reason": reason}
+    pack_code = None
+    if args.evidence_pack is not None:
+        from .backtest_evidence import audit_pack, write_pack
+        try:
+            write_pack(args.evidence_pack, audit_pack(result))
+        except OSError as err:
+            print(f"Could not write a new evidence pack: {err.strerror}", file=sys.stderr)
+            pack_code = 2
     report = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output is None:
         sys.stdout.write(report)
@@ -246,6 +256,8 @@ def main(argv=None):
         except OSError as err:
             print(f"Could not write a new report: {err.strerror}", file=sys.stderr)
             return 2
+    if pack_code is not None:
+        return pack_code
     return {"passed": 0, "failed": 1, "unverifiable": 2}[result["status"]]
 
 

@@ -87,6 +87,17 @@ def risk_metrics(equity, periods_per_year=252):
 
 def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
              slippage=0.0005, fast=10, slow=30, as_of="", expected_sessions=None):
+    out, _ = run_backtest(data, strategy, starting_cash, commission, slippage, fast, slow, as_of, expected_sessions)
+    if out["success"]:
+        # Keep tool responses bounded; full series remains reproducible from input.
+        out["result"]["equity_curve"] = out["result"]["equity_curve"][-100:]
+        out["result"]["trades"] = out["result"]["trades"][-100:]
+    return out
+
+
+def run_backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
+                 slippage=0.0005, fast=10, slow=30, as_of="", expected_sessions=None):
+    """Validate and simulate exactly as backtest does, returning the untruncated result and bars used."""
     cutoff = parse_as_of(as_of)
     cutoff_iso = cutoff.isoformat() if cutoff is not None else None
     raw = bounded_json(data)
@@ -139,14 +150,11 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
             "error": "Daily bars do not match the supplied calendar; simulation was not run.",
             "session_coverage": coverage, "calendar_sha256": calendar_hash, "as_of": cutoff_iso,
             "source": "caller-supplied bars",
-        }
+        }, None
     kwargs = {"fast": fast, "slow": slow} if strategy == "sma_cross" else {}
     chosen = get_strategy(strategy, **kwargs)
     result = asdict(BacktestEngine(starting_cash=cash, commission=fee, slippage=slip).run(bars, chosen))
     bounded_json(result, 8_000_000)
-    # Keep tool responses bounded; full series remains reproducible from input.
-    result["equity_curve"] = result["equity_curve"][-100:]
-    result["trades"] = result["trades"][-100:]
     out = {"success": True, "simulation": True, "source": "caller-supplied bars",
            "input_sha256": hashlib.sha256(raw).hexdigest(), "result": result,
            "output_tail_limit": 100,
@@ -161,7 +169,7 @@ def backtest(data, strategy="buy_hold", starting_cash=100000, commission=0.0005,
     if expected_sessions is not None:
         out.update(session_coverage=coverage, calendar_sha256=calendar_hash,
                    limitations=["Coverage is relative to caller-supplied calendars, not independently verified."])
-    return out
+    return out, bars
 
 
 def resolve_symbol(query: str) -> dict:
