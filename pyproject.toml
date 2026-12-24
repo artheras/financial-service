@@ -26,6 +26,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.24", "pandas>=2"]
 
 [project.scripts]
 arthera-backtest-audit = "arthera_finance.backtest_audit:main"
+arthera-backtest-evidence = "arthera_finance.backtest_evidence:main"
 arthera-financial-service = "arthera_finance.server:main"
 arthera-finance-doctor = "arthera_finance.doctor:main"
 arthera-finance-memo-demo = "arthera_finance.memo_demo:main"

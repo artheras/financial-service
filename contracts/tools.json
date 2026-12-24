@@ -237,6 +237,143 @@
       }
     },
     {
+      "name": "financial_screen_companies",
+      "description": "Screen caller-supplied company records across US, HK, CN and GLOBAL markets by valuation (PE, PB, EV/EBITDA), growth, profitability (ROE, margins), leverage, market cap, sector and market. Returns ranked matches with filter-pass reasons and per-metric source citations; missing metrics are never filled in. Offline, deterministic.",
+      "inputSchema": {
+        "properties": {
+          "universe": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Universe",
+            "type": "array"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filters"
+          },
+          "rank_by": {
+            "default": "market_cap",
+            "title": "Rank By",
+            "type": "string"
+          },
+          "rank_order": {
+            "default": "",
+            "title": "Rank Order",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "include_excluded": {
+            "default": false,
+            "title": "Include Excluded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "universe"
+        ],
+        "title": "financial_screen_companiesArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "financial_backtest_evidence_pack",
+      "description": "Run the financial_backtest simulation and return a traceable evidence pack: strategy parameters, execution_model, the full trade trail with signal_date and fill date plus timing checks, metrics, the equity curve hash and SHA-256 integrity metadata, with a Markdown summary. Offline; writes no files.",
+      "inputSchema": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "strategy": {
+            "default": "buy_hold",
+            "title": "Strategy",
+            "type": "string"
+          },
+          "starting_cash": {
+            "default": 100000,
+            "title": "Starting Cash",
+            "type": "number"
+          },
+          "commission": {
+            "default": 0.0005,
+            "title": "Commission",
+            "type": "number"
+          },
+          "slippage": {
+            "default": 0.0005,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "fast": {
+            "default": 10,
+            "title": "Fast",
+            "type": "integer"
+          },
+          "slow": {
+            "default": 30,
+            "title": "Slow",
+            "type": "integer"
+          },
+          "as_of": {
+            "default": "",
+            "title": "As Of",
+            "type": "string"
+          },
+          "expected_sessions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Sessions"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "financial_backtest_evidence_packArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "financial_technical_factors",
       "description": "Momentum, moving averages and gaps, volatility, RSI(14), MACD, Bollinger position, volume ratio and beta for caller-supplied daily closes (oldest first; e.g. from financial_market_history). No network.",
       "inputSchema": {

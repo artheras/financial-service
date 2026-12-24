@@ -62,3 +62,12 @@ declared fee, or live performance. Returns from failed or unverifiable runs are
 diagnostic only.
 
 Regression test: `python -m unittest discover -s tests -p test_backtest_audit_cli.py`.
+
+## Evidence pack export
+
+Add `--evidence-pack DIR` to any audit run to also write the report as a shareable evidence
+pack: `backtest-evidence.json` (the unchanged audit report plus its SHA-256 and pack integrity
+hash), `EVIDENCE.md` (a short Markdown summary) and `manifest.json` (file hashes). `DIR` must
+not exist. The exit code stays that of the audit unless the pack directory cannot be written,
+which exits 2. `--output` still controls the plain JSON report. See the
+[evidence pack guide](backtest-evidence-pack.md).

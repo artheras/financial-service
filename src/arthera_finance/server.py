@@ -6,7 +6,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import StrictFloat, StrictInt
-from . import __version__, analytics, api, due_diligence, industry_kpis, strategies, valuation
+from . import __version__, analytics, api, backtest_evidence, due_diligence, industry_kpis, screener, strategies, valuation
 from .memo_check import verify_margin
 from .sec_statements import parse_annual_statements, SECError
 from .brokers import service as broker_service
@@ -127,6 +127,32 @@ def financial_backtest(data: dict, strategy: str = "buy_hold", starting_cash: St
                        expected_sessions: dict[str, list[str]] | None = None) -> dict:
     """Simulate supplied daily OHLC bars with buy_hold or sma_cross, optionally truncated at ISO date as_of. If supplied, expected_sessions must match bar dates per symbol before simulation. Orders fill at the next open. No trades are placed."""
     return invoke(api.backtest, data, strategy, starting_cash, commission, slippage, fast, slow, as_of, expected_sessions)
+
+
+@mcp.tool(annotations=READ)
+def financial_screen_companies(universe: list[dict], filters: dict | None = None, rank_by: str = "market_cap",
+                               rank_order: str = "", limit: StrictInt = 20,
+                               include_excluded: bool = False) -> dict:
+    """Screen caller-supplied company records across US, HK, CN and GLOBAL markets by valuation (PE, PB, EV/EBITDA), growth, profitability (ROE, margins), leverage, market cap, sector and market. Returns ranked matches with filter-pass reasons and per-metric source citations; missing metrics are never filled in. Offline, deterministic."""
+    return invoke(screener.screen_companies, universe, filters, rank_by, rank_order, limit, include_excluded)
+
+
+@mcp.tool(annotations=READ)
+def financial_backtest_evidence_pack(data: dict, strategy: str = "buy_hold", starting_cash: StrictFloat = 100000,
+                                    commission: StrictFloat = 0.0005, slippage: StrictFloat = 0.0005,
+                                    fast: StrictInt = 10, slow: StrictInt = 30, as_of: str = "",
+                                    expected_sessions: dict[str, list[str]] | None = None) -> dict:
+    """Run the financial_backtest simulation and return a traceable evidence pack: strategy parameters, execution_model, the full trade trail with signal_date and fill date plus timing checks, metrics, the equity curve hash and SHA-256 integrity metadata, with a Markdown summary. Offline; writes no files."""
+    def build():
+        pack = backtest_evidence.simulation_pack(data, strategy, starting_cash, commission, slippage, fast, slow,
+                                                 as_of, expected_sessions)
+        view = backtest_evidence.inline_view(pack)
+        if pack["status"] == "not_run":
+            return {"success": False, "error_code": pack.get("reason") or "not_run",
+                    "error": "Daily bars do not match the supplied calendar; simulation was not run.",
+                    "source": "caller-supplied bars", "evidence_pack": view}
+        return {"success": True, "source": "caller-supplied bars", "evidence_pack": view}
+    return invoke(build)
 
 
 @mcp.tool(annotations=READ)

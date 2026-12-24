@@ -26,6 +26,16 @@ reports future-data reads, missing lineage, and modeled fees. This command does 
 call Aria Code, fetch market data, or send your files anywhere. See the
 [backtest audit guide](docs/local-backtest-audit.md).
 
+## Backtest evidence packs
+
+`arthera-backtest-evidence --request backtest.json --output ./backtest-evidence` reruns a
+`financial_backtest`-style request from a local JSON file and writes `backtest-evidence.json`,
+`EVIDENCE.md` and a `manifest.json` of SHA-256 hashes into a new directory. The offline audit
+CLI accepts `--evidence-pack DIR` to export its report in the same layout. Check a pack with
+`arthera-backtest-evidence --verify ./backtest-evidence`. See the
+[evidence pack guide](docs/backtest-evidence-pack.md) and the
+[company screener guide](docs/company-screener.md).
+
 ## Install from source
 
 Python 3.11+. Install from source:
@@ -57,6 +67,8 @@ structured report and `--connection ID` to check one configured connection.
 | financial_verify_memo_margin | Exact issuer and annual reporting period, explicit cutoff, two-decimal gross margin comparison; evidence or a reason; offline |
 | financial_risk_metrics | Ordered positive equity values; sample Sharpe, drawdown, total return and annual-frequency assumption |
 | financial_backtest | Supplied daily OHLC bars, buy_hold/sma_cross, next-open fills, fees and slippage; optional session-coverage gate; simulation only |
+| financial_screen_companies | Offline screen of caller-supplied company records across US, HK, CN and GLOBAL markets by valuation, growth, profitability, leverage, market cap, sector and market; ranked matches with filter-pass reasons and per-metric source citations |
+| financial_backtest_evidence_pack | Same inputs as financial_backtest; returns a traceable evidence pack with strategy parameters, execution_model, the full signal/fill trade trail and timing checks, metrics and SHA-256 integrity metadata, plus a Markdown summary; writes no files |
 | financial_ichimoku | Ichimoku components and their states for supplied daily bars (at least 78); not a trade signal; no network |
 | financial_walk_forward | Walk-forward test of the MA crossover on supplied closes: in-sample parameter choice, out-of-sample result vs buy and hold, costs, no look-ahead; no network |
 | financial_market_history | Host-enabled Yahoo unadjusted daily history, source/as_of/retrieved_at; not a live quote |
