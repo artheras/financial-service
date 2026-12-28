@@ -36,6 +36,19 @@ CLI accepts `--evidence-pack DIR` to export its report in the same layout. Check
 [evidence pack guide](docs/backtest-evidence-pack.md) and the
 [company screener guide](docs/company-screener.md).
 
+## Verifiable receipts
+
+The MCP tools `financial_screen_companies` and `financial_backtest_evidence_pack` add a
+top-level `receipt` object to each successful response (and to a pack that was not run).
+The receipt records `schema_version` (`service.receipt.v1`), `service`, `tool`,
+`generated_at`, `canonical_payload_sha256`, `input_sha256`, `read_only: true` and
+`offline: true`. `canonical_payload_sha256` is the SHA-256 of the canonical JSON form
+(sorted keys, compact separators, UTF-8) of every other top-level field of the response.
+`verify_receipt(response)` from the receipt module recomputes that hash and returns `False`
+if any output field changed. The underlying screener result and the evidence pack files
+are unchanged and stay byte-for-byte deterministic. A receipt shows that an output is
+unchanged; it does not authenticate the supplied data.
+
 ## Install from source
 
 Python 3.11+. Install from source:
