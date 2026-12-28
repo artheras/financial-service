@@ -6,7 +6,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import StrictFloat, StrictInt
-from . import __version__, analytics, api, backtest_evidence, due_diligence, industry_kpis, screener, strategies, valuation
+from . import __version__, analytics, api, backtest_evidence, receipt, due_diligence, industry_kpis, screener, strategies, valuation
 from .memo_check import verify_margin
 from .sec_statements import parse_annual_statements, SECError
 from .brokers import service as broker_service
@@ -134,7 +134,11 @@ def financial_screen_companies(universe: list[dict], filters: dict | None = None
                                rank_order: str = "", limit: StrictInt = 20,
                                include_excluded: bool = False) -> dict:
     """Screen caller-supplied company records across US, HK, CN and GLOBAL markets by valuation (PE, PB, EV/EBITDA), growth, profitability (ROE, margins), leverage, market cap, sector and market. Returns ranked matches with filter-pass reasons and per-metric source citations; missing metrics are never filled in. Offline, deterministic."""
-    return invoke(screener.screen_companies, universe, filters, rank_by, rank_order, limit, include_excluded)
+    result = invoke(screener.screen_companies, universe, filters, rank_by, rank_order, limit, include_excluded)
+    if result.get("success") is not True:
+        return result
+    return receipt.attach_receipt(result, service="financial-service", tool="financial_screen_companies",
+                                  offline=True)
 
 
 @mcp.tool(annotations=READ)
@@ -152,7 +156,23 @@ def financial_backtest_evidence_pack(data: dict, strategy: str = "buy_hold", sta
                     "error": "Daily bars do not match the supplied calendar; simulation was not run.",
                     "source": "caller-supplied bars", "evidence_pack": view}
         return {"success": True, "source": "caller-supplied bars", "evidence_pack": view}
-    return invoke(build)
+    result = invoke(build)
+    pack = result.get("evidence_pack")
+    if not isinstance(pack, dict):
+        return result
+    inputs = pack.get("inputs") if isinstance(pack.get("inputs"), dict) else {}
+    bars_sha256 = inputs.get("bars_sha256")
+    if not isinstance(bars_sha256, str):
+        # A pack that was not run records no bars hash; bind the receipt to the supplied arguments instead.
+        arguments = {"data": data, "strategy": strategy, "starting_cash": starting_cash, "commission": commission,
+                     "slippage": slippage, "fast": fast, "slow": slow, "as_of": as_of,
+                     "expected_sessions": expected_sessions}
+        try:
+            bars_sha256 = receipt.sha256_hex(receipt.canonical(arguments))
+        except (TypeError, ValueError):
+            bars_sha256 = None
+    return receipt.attach_receipt(result, service="financial-service", tool="financial_backtest_evidence_pack",
+                                  input_sha256=bars_sha256, offline=True)
 
 
 @mcp.tool(annotations=READ)
